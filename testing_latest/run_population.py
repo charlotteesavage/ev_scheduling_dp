@@ -79,10 +79,25 @@ def _setup_lib(lib):
     lib.set_travel_skim.restype  = None
     lib.clear_travel_skim.argtypes = []
     lib.clear_travel_skim.restype  = None
+    lib.set_home_charge_price.argtypes = [
+        c_double
+    ]  # Without argtypes, ctypes assumes the input is a whole number and passes 0.26 as garbage
+    lib.set_home_charge_price.restype = None
+    lib.set_ac_charge_price.argtypes = [c_double]
+    lib.set_ac_charge_price.restype = None
+    lib.set_public_dc_charge_price.argtypes = [c_double]
+    lib.set_public_dc_charge_price.restype = None
 
-
-def worker_init(lib_path: str, data_path: str, params: dict, soc_mix=None,
-                skim_backend: str = None):
+def worker_init(
+    lib_path: str,
+    data_path: str,
+    params: dict,
+    soc_mix=None,
+    skim_backend: str = "",
+    home_charge_price: float = 0.26,
+    ac_charge_price: float = 0.52,
+    public_dc_charge_price: float = 0.79,
+):
     """
     Called once per worker process by multiprocessing.Pool.
     Loads the shared library, sets constant parameters, and indexes the
@@ -115,6 +130,9 @@ def worker_init(lib_path: str, data_path: str, params: dict, soc_mix=None,
         c["asc"], c["early"], c["late"], c["long"], c["short"],
     )
     _lib.set_utility_error_std_dev(c_double(1.0))
+    _lib.set_home_charge_price(c_double(home_charge_price))
+    _lib.set_ac_charge_price(c_double(ac_charge_price))
+    _lib.set_public_dc_charge_price(c_double(public_dc_charge_price))
 
     # Load prepared data and index by pid for fast per-person lookup.
     #
@@ -270,24 +288,31 @@ def write_manifest(out_dir: Path, suffix: str, args, params, data_path: Path,
             return None
 
     manifest = {
-        "written_at":      datetime.now().astimezone().isoformat(timespec="seconds"),
-        "tag":             args.tag,
-        "param_set":       params["param_set"],
+        "written_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "tag": args.tag,
+        "param_set": params["param_set"],
         "param_set_is_default": params["param_set"] == DEFAULT_PARAM_SET,
         "utility_parameters": {k: v for k, v in params.items() if k != "param_set"},
-        "data_file":       str(data_path),
-        "travel_backend":  args.travel,
-        "persons":         n_persons,
-        "workers":         n_workers,
+        "data_file": str(data_path),
+        "travel_backend": args.travel,
+        "persons": n_persons,
+        "workers": n_workers,
         "initial_soc": {
-            "home_mean": args.home_soc_mean, "home_std": args.home_soc_std,
-            "nohome_mean": args.nohome_soc_mean, "nohome_std": args.nohome_soc_std,
+            "home_mean": args.home_soc_mean,
+            "home_std": args.home_soc_std,
+            "nohome_mean": args.nohome_soc_mean,
+            "nohome_std": args.nohome_soc_std,
         },
-        "limit":           args.limit,
-        "resume":          args.resume,
-        "git_commit":      git("rev-parse", "HEAD"),
-        "git_dirty":       bool(git("status", "--porcelain")),
-        "command":         " ".join(sys.argv),
+        "charge_prices_gbp_per_kwh": {
+            "home": args.home_charge_price,
+            "ac": args.ac_charge_price,
+            "dc": args.public_dc_charge_price,
+        },
+        "limit": args.limit,
+        "resume": args.resume,
+        "git_commit": git("rev-parse", "HEAD"),
+        "git_dirty": bool(git("status", "--porcelain")),
+        "command": " ".join(sys.argv),
     }
     path = out_dir / f"manifest{suffix}.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -554,6 +579,29 @@ def main():
                              "straight-line distance by a measured, distance-banded "
                              "factor, and is what 'route' falls back to for pairs "
                              "outside the road graph.")
+    # Prices
+    parser.add_argument(
+        "--home-charge-price",
+        type=float,
+        default=0.26,
+        metavar="GBP",
+        help="Home charging price, £/kWh (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--ac-charge-price",
+        type=float,
+        default=0.52,
+        metavar="GBP",
+        help="Public slow/fast (AC) charging price, £/kWh (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--public-dc-charge-price",
+        type=float,
+        default=0.79,
+        metavar="GBP",
+        help="Public rapid dc charging price, £/kWh (default: %(default)s)",
+    )
+
     args = parser.parse_args()
 
     # Resolve .parquet/.csv if stem was given
@@ -716,7 +764,16 @@ def main():
     with mp.Pool(
         processes=n_workers,
         initializer=worker_init,
-        initargs=(lib_path, str(compact_path), params, soc_mix, args.travel),
+        initargs=(
+            lib_path,
+            str(compact_path),
+            params,
+            soc_mix,
+            args.travel,
+            args.home_charge_price,
+            args.ac_charge_price,
+            args.public_dc_charge_price,
+        ),
     ) as pool:
         for result in pool.imap_unordered(run_one_person, pids, chunksize=50):
             log_rows.append({

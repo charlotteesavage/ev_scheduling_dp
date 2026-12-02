@@ -70,7 +70,7 @@ static void free_utility_error_terms(void)
     eps_n = 0;
 }
 
-static void draw_utility_error_terms_for_dp(void)
+void draw_utility_error_terms_for_dp(void)
 {
     // No noise requested => free any old arrays and exit.
     if (utility_error_std_dev <= 0.0 || max_num_activities <= 0 || activities == NULL)
@@ -146,7 +146,7 @@ double rapid_charge_rate; // for power 50 kW
 // tariffs
 // double home_off_peak_price = 0.07;    // GBP/kWh, https://www.moneysavingexpert.com/utilities/ev-energy-tariffs/
 double home_slow_charge_price = 0.26; // GBP/kWh, for a battery of 60 kWh
-double AC_charge_price = 0.52;        // GBP/kWh
+double ac_charge_price = 0.52;        // GBP/kWh
 double public_dc_charge_price = 0.79; // GBP/kWh
 // https://www.which.co.uk/reviews/new-and-used-cars/article/electric-car-charging-guide/how-much-does-it-cost-to-charge-an-electric-car-a8f4g1o7JzXj
 
@@ -241,6 +241,33 @@ void set_utility_error_std_dev(double std_dev)
         std_dev = 0.0;
     }
     utility_error_std_dev = std_dev;
+}
+
+void set_home_charge_price(double price)
+{
+    if (price < 0.0)
+    {
+        price = 0.0;
+    }
+    home_slow_charge_price = price;
+}
+
+void set_ac_charge_price(double price)
+{
+    if (price < 0.0)
+    {
+        price = 0.0;
+    }
+    ac_charge_price = price;
+}
+
+void set_public_dc_charge_price(double price)
+{
+    if (price < 0.0)
+    {
+        price = 0.0;
+    }
+    public_dc_charge_price = price;
 }
 
 void set_general_parameters(int pyhorizon, double pyspeed, double pytravel_time_penalty, int pytime_interval,
@@ -462,12 +489,12 @@ static void get_charge_rate_and_price(Activity *a, double result[2])
         // rate, and would have been wrong again for public posts near the home once
         // home_charging_share drops below 1.
         charge_rate = slow_charge_rate;
-        charge_price = AC_charge_price;
+        charge_price = ac_charge_price;
         break;
 
     case 2: // fast charging
         charge_rate = fast_charge_rate;
-        charge_price = AC_charge_price;
+        charge_price = ac_charge_price;
         break;
 
     case 3: // rapid charging
@@ -681,6 +708,7 @@ static int is_feasible(Label *L, Activity *a)
         }
         return 1;
     }
+    return 0; // unreachable: the two cases above cover every label, stops warning
 };
 
 // function to fix all the variables
@@ -1281,7 +1309,6 @@ int DSSR(Label *L)
 /* Dynamic Programming */
 void DP()
 {
-    draw_utility_error_terms_for_dp();
 
     if (bucket == NULL)
     {

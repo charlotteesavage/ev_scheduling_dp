@@ -284,6 +284,7 @@ L_list *remove_label(L_list *L)
     {
         return NULL;
     }
+    return NULL; // unreachable: the two cases above cover every label, stops warning
 };
 
 /* Adds memory (a Group_mem node) to an activity in the global activities array */

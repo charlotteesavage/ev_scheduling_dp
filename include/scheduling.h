@@ -128,7 +128,7 @@ extern double rapid_charge_rate;
 // Pricing
 extern double home_off_peak_price;
 extern double home_slow_charge_price;
-extern double AC_charge_price;
+extern double ac_charge_price;
 extern double public_dc_charge_price;
 extern double free_charging;
 
@@ -189,6 +189,10 @@ void set_fixed_initial_soc(double soc);
 void set_random_seed(unsigned int seed_value);
 void set_utility_error_std_dev(double std_dev);
 
+void set_home_charge_price(double price);
+void set_ac_charge_price(double price);
+void set_public_dc_charge_price(double price);
+
 // Timing/duration coefficient units: 1 = per hour (default), 0 = per minute (legacy).
 extern int timing_coefficients_per_hour;
 void set_timing_coefficients_per_hour(int per_hour);
@@ -203,6 +207,7 @@ void set_exact_duration_dominance(int on);
 
 // Algorithm functions
 void DP(void);
+void draw_utility_error_terms_for_dp(void); // call once per person, before the DSSR loop
 int DSSR(Label *L);
 
 #endif // SCHEDULING_H
