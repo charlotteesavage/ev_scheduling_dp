@@ -34,6 +34,7 @@ int main(int argc, char *argv[])
     // it's populating or updating the "bucket" with feasible solutions or labels
     // bucket = pour chaque time horizon et pour chaque activite, voici un schedule ?
     create_bucket(horizon, max_num_activities);
+    draw_utility_error_terms_for_dp();
     DP();
 
     // It's presumably the final set of solutions or labels that the algorithm is interested in
